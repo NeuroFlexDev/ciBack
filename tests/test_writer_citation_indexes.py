@@ -12,6 +12,37 @@ SECOND = {**SOURCE, "id": "src:doc:1:v1:chunk:2", "chunk_id": 2, "chunk_index": 
 CATALOG = [SOURCE, SECOND]
 
 
+def test_russian_writer_localizes_editorial_labels_without_altering_evidence_or_code():
+    raw = draft()
+    section = raw["lessons"][0]["sections"][0]
+    section["heading"] = "Common mistakes"
+    section["content_markdown"] = (
+        "**Self-check:**\nДавление не выше 8 бар. LPG остаётся LPG.\n"
+        "```text\nCommon mistakes:\n```\n"
+        "### Worked example\nПример: давление 7 бар.\n"
+        "> Common mistakes: цитата\n"
+    )
+    original = copy.deepcopy(raw)
+    result = complete_writer_inventories(raw, CATALOG, language="ru")
+    fixed = result["lessons"][0]["sections"][0]
+    assert fixed["heading"] == "Типичные ошибки"
+    assert fixed["content_markdown"] == (
+        "**Самопроверка:**\nДавление не выше 8 бар. LPG остаётся LPG.\n"
+        "```text\nCommon mistakes:\n```\n"
+        "### Пример\nПример: давление 7 бар.\n"
+        "> Common mistakes: цитата\n"
+    )
+    assert fixed["source_ref_ids"] == section["source_ref_ids"]
+    assert raw == original
+
+
+def test_english_course_keeps_english_headings():
+    raw = draft()
+    raw["lessons"][0]["sections"][0]["heading"] = "Self-check"
+    result = complete_writer_inventories(raw, CATALOG, language="en")
+    assert result["lessons"][0]["sections"][0]["heading"] == "Self-check"
+
+
 def draft():
     return {
         "source_refs": [SECOND["id"]],
