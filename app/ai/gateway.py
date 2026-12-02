@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 from typing import Any
 
+import httpx
 from fastapi import HTTPException
 from langchain_core.messages import AIMessage, HumanMessage, SystemMessage
 from langchain_openai import ChatOpenAI
@@ -49,16 +50,26 @@ def safe_error(exc: Exception) -> str:
         return "ai_invalid_json"
     if getattr(exc, "ai_failure_kind", None) == "truncated":
         return "ai_output_truncated"
+    if getattr(exc, "ai_failure_kind", None) == "incomplete_stream":
+        return "ai_incomplete_stream"
     status = getattr(exc, "status_code", None)
-    if type(exc).__name__ in {"APITimeoutError", "OpenAITimeoutError", "TimeoutError"}:
+    if isinstance(exc, (TimeoutError, httpx.TimeoutException)) or type(exc).__name__ in {
+        "APITimeoutError",
+        "OpenAITimeoutError",
+    }:
         return "provider_timeout"
-    if type(exc).__name__ in {"APIConnectionError", "OpenAIConnectionError", "ConnectionError"}:
+    if isinstance(exc, (ConnectionError, httpx.TransportError)) or type(exc).__name__ in {
+        "APIConnectionError",
+        "OpenAIConnectionError",
+    }:
         return "provider_connection_error"
     return f"provider_http_{status}" if status else type(exc).__name__
 
 
 def retryable(exc: Exception) -> bool:
     if isinstance(exc, providers.AIRouteRejected):
+        return True
+    if isinstance(exc, httpx.TransportError):
         return True
     if provider_context_error(exc) or getattr(exc, "ai_failure_kind", None) == "context_length":
         return False
@@ -83,6 +94,7 @@ def invoke_messages(
     fallback: bool = False,
     provider: str | None = None,
     excluded_routes: set[str] | None = None,
+    stream_response: bool = False,
 ) -> dict:
     if not configured():
         raise providers.AIUnavailable()
@@ -182,6 +194,7 @@ def invoke_messages(
         # A non-streaming generation response can exceed the interactive timeout.
         # Explicit managed-provider limits still take precedence.
         timeout = max(timeout, settings.AI_GENERATION_REQUEST_TIMEOUT_SECONDS)
+    stream_response = stream_response and provider == "vsellm"
     llm = ChatOpenAI(
         model=used_model,
         api_key=providers.credential(selected_provider),
@@ -190,11 +203,23 @@ def invoke_messages(
         max_retries=0,
         max_tokens=output_limit,
         temperature=None,
+        **({"streaming": True, "stream_usage": True} if stream_response else {}),
         **providers.client_options(selected_provider),
         **({"extra_body": candidate.extra_body} if candidate and candidate.extra_body else {}),
     )
     if json_mode:
-        llm = llm.bind(response_format={"type": "json_object"})
+        if stream_response:
+            # Keep JSON mode on the wire, using the SDK's raw SSE transport.
+            # LangChain's beta structured-stream event wrapper currently drops
+            # usage-only events, which would lose the provider's billed usage.
+            llm = llm.bind(
+                extra_body={
+                    **(candidate.extra_body if candidate else {}),
+                    "response_format": {"type": "json_object"},
+                }
+            )
+        else:
+            llm = llm.bind(response_format={"type": "json_object"})
     constructors = {"system": SystemMessage, "user": HumanMessage, "assistant": AIMessage}
     try:
         response = llm.invoke(
@@ -261,6 +286,18 @@ def invoke_messages(
         return error
 
     finish = response.response_metadata.get("finish_reason")
+    if stream_response and finish not in {
+        "stop",
+        "length",
+        "max_tokens",
+        "content_filter",
+        "refusal",
+    }:
+        error = reject(502, "AI response stream ended without a final status", "incomplete_stream")
+        # Valid-looking partial JSON is not proof of completion. Do not replay
+        # an unknown paid outcome or publish its partial content.
+        error.request_sent = True
+        raise error
     if finish in {"length", "max_tokens"}:
         raise reject(502, "AI output was truncated; response rejected", "truncated")
     if finish in {"content_filter", "refusal"} or response.additional_kwargs.get("refusal"):
