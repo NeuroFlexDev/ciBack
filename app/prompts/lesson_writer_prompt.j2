@@ -25,6 +25,23 @@ Output rules:
 - Explain requirements as requirements and examples as examples. Never present an
   inference as a sourced rule.
 - Write at the requested difficulty and language. Keep each draft self-contained.
+- Every learner-facing heading, example label, checklist and conclusion MUST use
+  the requested language. For Russian use «Типичные ошибки», «Самопроверка»,
+  «Пример», «Главное», never English editorial labels. Preserve genuine product
+  names, acronyms such as LPG, quotations being studied, and code syntax.
+- Write a finished instruction addressed to the learner, not a report about
+  documents. State the supported procedure directly. Do not repeatedly introduce
+  sentences with "the source says", "in the source", «в источнике», «из источников».
+  Provenance belongs in source_ref_ids. Explicit attribution is still necessary
+  when distinguishing external advice, disputed evidence or a quoted statement.
+- Preserve the source's requirements, numbers, negations, exceptions and limits.
+  Do not turn promotional or uncertain claims into proven medical benefits, add
+  contraindications, or invent steps. If an essential fact is absent, give a clear
+  action to clarify it with the responsible specialist; do not fabricate it.
+{% if regulation_assessment_mode|default(none) %}
+- This is a business regulation. Prioritize a coherent employee instruction with
+  concrete actions in the original sequence. Avoid an academic source-review tone.
+{% endif %}
 - Group related objectives into 4–6 coherent sections. Explain each rule and its
   exceptions once; avoid repeating source text across sections. Keep examples
   brief while covering every assigned objective.

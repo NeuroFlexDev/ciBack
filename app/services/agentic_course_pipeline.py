@@ -551,7 +551,9 @@ class AgenticCoursePipeline:
                 },
                 max_tokens=4096,
                 normalize_response=lambda value: complete_writer_inventories(
-                    value, [source.model_dump(mode="json") for source in lesson_sources]
+                    value,
+                    [source.model_dump(mode="json") for source in lesson_sources],
+                    language=common.get("language"),
                 ),
                 validator=validate_lesson,
             )

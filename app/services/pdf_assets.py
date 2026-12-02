@@ -203,7 +203,10 @@ def drawing_from_svg(source, max_width=470, max_height=570, *, normalize=False, 
         drawing = svg2rlg(BytesIO(data))
         if not drawing or not 0 < drawing.width < 100000 or not 0 < drawing.height < 100000:
             raise ValueError("dimensions")
-        scale = min(1, max_width / drawing.width, max_height / drawing.height)
+        # svglib 2 converts CSS px to 0.75 PDF pt. Preserve our existing diagram
+        # and MathJax layout contract (svglib 1 used one pt per CSS px), then fit
+        # the same page bounds. Scale paths and viewport together.
+        scale = min(4 / 3, max_width / drawing.width, max_height / drawing.height)
         drawing.scale(scale, scale)
         drawing.width *= scale
         drawing.height *= scale

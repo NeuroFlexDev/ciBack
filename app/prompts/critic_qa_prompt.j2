@@ -32,6 +32,13 @@ Review scope:
 - Internal [src:*] markers that match the section's source_ref_ids are removed
   when rendering learner text; citation metadata is preserved separately. Their
   presence in an agent artifact alone is not a learner-facing formatting defect.
+- Check that all editorial headings and learner-facing explanations use the
+  requested language. English "Common mistakes" / "Self-check" in a Russian
+  instruction are format errors, except genuine quotations or language exercises.
+- Repetitive source-report narration ("the source says", «в источнике» in ordinary
+  instructions) is a format issue: request direct, coherent learner text while
+  retaining citation metadata. Do not remove meaningful attribution of external
+  advice, uncertainty, source contradictions, quotations or normative limits.
 
 Output rules:
 - Return one valid JSON object only. No Markdown, comments, or extra prose.

@@ -3,7 +3,9 @@
 from app.schemas.agentic_pipeline import AssessmentArtifact, CoursePlan, WriterArtifact
 
 
-def complete_writer_inventories(raw: dict, catalog: list[dict]) -> dict:
+def complete_writer_inventories(
+    raw: dict, catalog: list[dict], *, language: str | None = None
+) -> dict:
     """Index the citations actually authored in sections without changing content.
 
     Lesson and artifact citation lists are redundant indexes. Models often copy
@@ -43,6 +45,12 @@ def complete_writer_inventories(raw: dict, catalog: list[dict]) -> dict:
         sections = lesson.get("sections")
         if not isinstance(sections, list) or not all(isinstance(s, dict) for s in sections):
             continue
+        from app.ai.editorial import localize_editorial_labels
+
+        for section in sections:
+            for field in ("heading", "content_markdown"):
+                if isinstance(section.get(field), str):
+                    section[field] = localize_editorial_labels(section[field], language)
         refs = list(dict.fromkeys(ref for section in sections for ref in citations(section)))
         lesson["source_ref_ids"] = refs
         all_refs.extend(refs)
