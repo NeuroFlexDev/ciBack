@@ -41,6 +41,8 @@ def available_provider_ids() -> set[str]:
 
 
 def safe_error(exc: Exception) -> str:
+    if isinstance(exc, providers.AIUnavailable):
+        return exc.diagnostic_code
     if isinstance(exc, ContextBudgetExceeded):
         return "provider_context_exceeded" if exc.request_sent else "local_context_budget_exceeded"
     if getattr(exc, "ai_failure_kind", None) == "invalid_json":
@@ -48,10 +50,16 @@ def safe_error(exc: Exception) -> str:
     if getattr(exc, "ai_failure_kind", None) == "truncated":
         return "ai_output_truncated"
     status = getattr(exc, "status_code", None)
+    if type(exc).__name__ in {"APITimeoutError", "OpenAITimeoutError", "TimeoutError"}:
+        return "provider_timeout"
+    if type(exc).__name__ in {"APIConnectionError", "OpenAIConnectionError", "ConnectionError"}:
+        return "provider_connection_error"
     return f"provider_http_{status}" if status else type(exc).__name__
 
 
 def retryable(exc: Exception) -> bool:
+    if isinstance(exc, providers.AIRouteRejected):
+        return True
     if provider_context_error(exc) or getattr(exc, "ai_failure_kind", None) == "context_length":
         return False
     status = getattr(exc, "status_code", None)
@@ -157,11 +165,28 @@ def invoke_messages(
     ):
         raise providers.AIUnavailable()
     input_estimate = require_fits(messages, used_model, output_limit, provider)
+    timeout = selected_provider.timeout_seconds
+    if (
+        provider == "vsellm"
+        and not selected_provider._managed
+        and role
+        in {
+            "ingestion",
+            "competency_mapper",
+            "course_architect",
+            "lesson_writer",
+            "assessment",
+            "critic_qa",
+        }
+    ):
+        # A non-streaming generation response can exceed the interactive timeout.
+        # Explicit managed-provider limits still take precedence.
+        timeout = max(timeout, settings.AI_GENERATION_REQUEST_TIMEOUT_SECONDS)
     llm = ChatOpenAI(
         model=used_model,
         api_key=providers.credential(selected_provider),
         base_url=str(selected_provider.base_url),
-        timeout=selected_provider.timeout_seconds,
+        timeout=timeout,
         max_retries=0,
         max_tokens=output_limit,
         temperature=None,
@@ -192,6 +217,10 @@ def invoke_messages(
         error.ai_provider = provider
         raise error from None
     except Exception as exc:
+        if getattr(exc, "status_code", None) == 404:
+            # A missing model must not disable every model at this provider.
+            # Keep conservative billing: a rejection is not an unsent request.
+            raise providers.AIRouteRejected(provider, used_model) from None
         if provider_context_error(exc):
             max_input, _, context = limits(used_model, provider)
             error = ContextBudgetExceeded(
@@ -209,6 +238,7 @@ def invoke_messages(
         if retryable(exc) or getattr(exc, "status_code", None) in {401, 402, 403}:
             providers.mark_unavailable(selected_provider)
             error = providers.AIUnavailable()
+            error.diagnostic_code = safe_error(exc)
             error.request_sent = True
             error.ai_model = used_model
             error.ai_provider = provider

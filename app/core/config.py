@@ -160,6 +160,7 @@ class Settings(BaseSettings):
     AI_MODEL_FALLBACK: str = "google/gemini-2.5-flash"
     AI_MODEL_EMBEDDING: str = "text-embedding-3-small"
     AI_REQUEST_TIMEOUT_SECONDS: int = Field(default=90, ge=5, le=300)
+    AI_GENERATION_REQUEST_TIMEOUT_SECONDS: int = Field(default=300, ge=5, le=300)
     AI_MAX_ATTEMPTS: int = Field(default=3, ge=1, le=5)
     AI_MAX_CALLS_PER_RUN: int = Field(default=180, ge=1, le=1000)
     AI_MAX_TOKENS_PER_RUN: int = Field(default=600000, ge=1000)

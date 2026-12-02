@@ -16,6 +16,7 @@ from app.ai import control as ai_control
 from app.ai import gateway, routing, token_forecast
 from app.ai.context_budget import count_messages, require_fits
 from app.ai.models import model_policy
+from app.ai.providers import AIRouteRejected
 from app.core.config import settings
 from app.models.agent_artifact import AgentArtifact
 from app.models.ai_state import AICall, AIResponseCache
@@ -56,6 +57,8 @@ def _fingerprint(template_name: str, response_model: type[BaseModel], data: dict
 def _retryable(exc: Exception) -> bool:
     from app.services.ai_resources import CapacityBusy
 
+    if isinstance(exc, AIRouteRejected):
+        return True
     if isinstance(exc, CapacityBusy) or getattr(exc, "request_sent", None) is True:
         return False
     if isinstance(exc, (TimeoutError, ConnectionError, ValidationError, ValueError)):
@@ -214,6 +217,15 @@ class AgentRuntime:
                 attempt == self.max_attempts
                 or not isinstance(last_error, (ValidationError, ValueError))
             )
+            if (
+                isinstance(last_error, AIRouteRejected)
+                and ai_control.policy()["mode"] == "adaptive"
+                and last_error.ai_model != policy.model
+            ):
+                # The cheapest adaptive candidate may itself be the fallback.
+                # Keep the primary policy available while excluding the rejected
+                # provider/model pair; never fall back to the same missing route.
+                use_fallback = False
             call = None
             resource = None
             decision = None
@@ -316,6 +328,10 @@ class AgentRuntime:
                         else (policy.fallback if use_fallback else policy.model)
                     )
                     selected_provider = decision.selected_provider if decision else "vsellm"
+                    if route_id(selected_provider, selected_model) in excluded_models:
+                        from app.ai.providers import AIUnavailable
+
+                        raise AIUnavailable()
                     estimate = require_fits(
                         messages, selected_model, output_limit, selected_provider
                     )
@@ -492,6 +508,10 @@ class AgentRuntime:
                     and output_limit >= initial_output_limit * 4
                 )
                 last_error = exc
+                if isinstance(exc, AIRouteRejected):
+                    from app.ai.providers import route_id
+
+                    excluded_models.add(route_id(exc.ai_provider, exc.ai_model))
                 self.db.rollback()
                 if resource:
                     from app.services.ai_resources import finish
