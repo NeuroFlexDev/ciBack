@@ -409,6 +409,7 @@ class AgentRuntime:
                         expect_json=True,
                         max_tokens=output_limit,
                         agent_role=agent,
+                        stream_response=True,
                         fallback_model=use_fallback if decision is None else False,
                         repair_feedback=repair_feedback,
                         **(

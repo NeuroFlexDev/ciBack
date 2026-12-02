@@ -187,6 +187,7 @@ def generate_from_prompt(
     max_tokens: int = MAX_OUTPUT_TOKENS,
     agent_role: str = "chat",
     fallback_model: bool = False,
+    stream_response: bool = False,
     provider: str | None = None,
     repair_feedback: str = "",
     **kwargs: Any,
@@ -236,6 +237,7 @@ def generate_from_prompt(
             max_tokens=max_tokens,
             json_mode=expect_json,
             fallback=fallback_model,
+            stream_response=stream_response,
             **({"provider": provider} if provider else {}),
         )
         try:

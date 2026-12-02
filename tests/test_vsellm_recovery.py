@@ -98,7 +98,7 @@ def test_missing_critic_model_recovers_at_same_provider(
                 raise HTTPException(404, "private upstream body")
             return SimpleNamespace(
                 content='{"value": 1}',
-                response_metadata={},
+                response_metadata={"finish_reason": "stop"},
                 additional_kwargs={},
                 usage_metadata={"input_tokens": 30, "output_tokens": 8},
             )
