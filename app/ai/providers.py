@@ -18,6 +18,17 @@ class AIUnavailable(HTTPException):
     def __init__(self):
         super().__init__(503, "AI execution is temporarily unavailable; progress is preserved")
         self.request_sent = False
+        self.diagnostic_code = "ai_unavailable"
+
+
+class AIRouteRejected(HTTPException):
+    """An explicit missing-route response, unlike an unknown timeout outcome."""
+
+    def __init__(self, provider: str, model: str):
+        super().__init__(404, "AI model route is unavailable; trying another approved route")
+        self.request_sent = True
+        self.ai_provider = provider
+        self.ai_model = model
 
 
 def environment_registry() -> dict[str, AIProvider]:
