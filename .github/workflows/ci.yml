@@ -297,8 +297,9 @@ jobs:
           context: .
           push: true
           pull: true
-          # Re-run OS updates even when the application/dependency layers are unchanged.
-          no-cache-filters: system_packages
+          # Rebuild both stages: a cached runtime COPY can otherwise restore its
+          # older parent filesystem after system_packages has installed updates.
+          no-cache-filters: system_packages,runtime
           tags: ${{ steps.metadata.outputs.tags }}
           labels: ${{ steps.metadata.outputs.labels }}
           cache-from: type=gha,scope=ciback
@@ -326,6 +327,9 @@ jobs:
 
       - name: Pull immutable image
         run: docker pull "${IMAGE}"
+
+      - name: Report installed runtime packages
+        run: docker run --rm --entrypoint dpkg-query "${IMAGE}" --show ffmpeg libssl3t64 openssl
 
       - name: Write vulnerability report
         uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
