@@ -20,6 +20,7 @@ from app.models.learning import PublishedLearningContent
 from app.models.materials import CourseImage, PublishedSourceFile
 from app.models.user import User
 from app.services import learning_service as learning
+from app.services.course_access import course_access_filter
 from app.services.organization_access import audit, lock_org
 from app.services.protected_image_refs import image_ids_in
 from app.services.source_release import checked_bytes
@@ -42,7 +43,18 @@ def owner_scope(user):
     return user.organization_id
 
 
-def check_owner_session(db, user_id, org_id, claims):
+def pdf_scope(user):
+    if (
+        not user.is_active
+        or not user.organization_id
+        or user.is_admin
+        or user.organization_role not in {"owner", "admin", "manager"}
+    ):
+        raise HTTPException(403, "Экспорт PDF доступен владельцу и руководителю курса")
+    return user.organization_id
+
+
+def check_owner_session(db, user_id, org_id, claims, *, pdf_only=False):
     # Refresh without adding User->organization / organization->User lock
     # inversion. Ownership changes already serialize on the organization lock;
     # independent session revocation is rechecked again after archive work.
@@ -58,7 +70,7 @@ def check_owner_session(db, user_id, org_id, claims):
         raise HTTPException(
             401, "Сеанс завершён. Войдите снова.", headers={"WWW-Authenticate": "Bearer"}
         )
-    if owner_scope(user) != org_id:
+    if (pdf_scope(user) if pdf_only else owner_scope(user)) != org_id:
         raise HTTPException(403, "Права владельца изменились. Передача остановлена.")
     return user
 
@@ -78,8 +90,15 @@ def version_query(db, org_id):
     )
 
 
-def catalogue(db, user, offset, limit, course_id=None):
-    query = version_query(db, owner_scope(user))
+def pdf_version_query(db, user):
+    query = version_query(db, pdf_scope(user))
+    if user.organization_role != "owner":
+        query = query.filter(Course.is_deleted.is_(False), course_access_filter(user.id))
+    return query
+
+
+def catalogue(db, user, offset, limit, course_id=None, *, pdf_only=False):
+    query = pdf_version_query(db, user) if pdf_only else version_query(db, owner_scope(user))
     if course_id is not None:
         query = query.filter(CourseVersion.course_id == course_id)
     return {
@@ -177,8 +196,16 @@ def course_markdown(content, private):
     return text.encode("utf-8")
 
 
-def prepare_bundle(db, user, payload, *, claims, record_export=True):
-    org_id = owner_scope(user)
+def prepare_bundle(db, user, payload, *, claims, record_export=True, pdf_only=False):
+    org_id = pdf_scope(user) if pdf_only else owner_scope(user)
+    if (
+        pdf_only
+        and user.organization_role != "owner"
+        and (payload.include_sources or payload.include_answer_keys)
+    ):
+        raise HTTPException(
+            403, "Руководителю доступен PDF без оригиналов и закрытых ключей ответов"
+        )
     if not payload.confirm_transfer or (
         payload.include_answer_keys and not payload.confirm_private_materials
     ):
@@ -186,10 +213,13 @@ def prepare_bundle(db, user, payload, *, claims, record_export=True):
             422, "Подтвердите состав передачи; ключи ответов требуют отдельного подтверждения"
         )
     org = lock_org(db, org_id)
-    user = check_owner_session(db, user.id, org_id, claims)
+    user = check_owner_session(db, user.id, org_id, claims, pdf_only=pdf_only)
+    if pdf_only and user.organization_role != "owner" and payload.include_answer_keys:
+        raise HTTPException(403, "Передачу закрытых ключей подтверждает владелец")
     if not org.is_active:
         raise HTTPException(403, "Организация приостановлена")
-    row = version_query(db, org_id).filter(CourseVersion.id == payload.course_version_id).first()
+    query = pdf_version_query(db, user) if pdf_only else version_query(db, org_id)
+    row = query.filter(CourseVersion.id == payload.course_version_id).first()
     if not row:
         raise HTTPException(404, "Опубликованная версия не найдена")
     version, published = row
@@ -339,7 +369,9 @@ def prepare_bundle(db, user, payload, *, claims, record_export=True):
             sums = "".join(f"{entry['sha256']}  {entry['path']}\n" for entry in manifest["files"])
             sums += f"{sha256(manifest_bytes).hexdigest()}  manifest.json\n"
             bundle.writestr("SHA256SUMS", sums.encode("ascii"))
-        user = check_owner_session(db, user.id, org_id, claims)
+        user = check_owner_session(db, user.id, org_id, claims, pdf_only=pdf_only)
+        if pdf_only and user.organization_role != "owner" and payload.include_answer_keys:
+            raise HTTPException(403, "Права на передачу закрытых ключей изменились")
         if record_export:
             audit(
                 db,

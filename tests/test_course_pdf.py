@@ -146,12 +146,14 @@ def test_pdf_owner_consent_tenant_exact_snapshot_and_private_answers(client, db_
     course, _, _, _, _, version = publish(client, db_session, world["author"])
     payload = selection(client, world, version.id)
     for actor in [world["author"], world["admin"], world["learner"]]:
+        expected = 404 if actor == world["admin"] else 403
         assert (
-            client.post(BASE + "/pdf-plan", headers=headers(actor), json=payload).status_code == 403
+            client.post(BASE + "/pdf-plan", headers=headers(actor), json=payload).status_code
+            == expected
         )
         assert (
             client.post(BASE + "/export.pdf", headers=headers(actor), json=payload).status_code
-            == 403
+            == expected
         )
     world["foreign"].organization_role = "owner"
     db_session.commit()

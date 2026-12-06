@@ -157,7 +157,7 @@ class Settings(BaseSettings):
     AI_MODEL_REASONING: str = "openai/gpt-5.4-mini"
     AI_MODEL_WRITER: str = "openai/gpt-5.4-mini"
     AI_MODEL_CRITIC: str = "anthropic/claude-sonnet-4.6"
-    AI_MODEL_FALLBACK: str = "google/gemini-2.5-flash"
+    AI_MODEL_FALLBACK: str = "anthropic/claude-sonnet-4.6"
     AI_MODEL_EMBEDDING: str = "text-embedding-3-small"
     AI_REQUEST_TIMEOUT_SECONDS: int = Field(default=90, ge=5, le=300)
     AI_GENERATION_REQUEST_TIMEOUT_SECONDS: int = Field(default=300, ge=5, le=300)
