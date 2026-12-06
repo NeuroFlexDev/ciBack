@@ -634,7 +634,10 @@ def build_pdf(content, images, metadata, diagrams):
                 result.append(Paragraph("Ключ ответа / Instructor answer key", s["h3"]))
                 for answer in item["correct_answers"]:
                     result.extend(builder.markdown(answer))
-            return result
+            # Move ordinary questions with all options and their point caption.
+            # ReportLab still splits a block that exceeds a whole page, so long
+            # cases/rubrics remain exportable without truncating their content.
+            return [KeepTogether(result)]
 
         for mi, module in enumerate(content.get("modules", [])):
             if mi:
