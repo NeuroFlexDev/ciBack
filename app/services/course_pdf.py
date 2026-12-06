@@ -7,6 +7,7 @@ from zipfile import ZipFile
 
 from fastapi import HTTPException
 
+from app.models.course_version import CourseVersion
 from app.services import course_transfer as transfer
 from app.services.organization_access import audit
 from app.services.pdf_assets import PDFRenderError, render_inventory
@@ -19,7 +20,9 @@ PDF_SLOTS = BoundedSemaphore(2)
 def bundle_content(db, user, payload, claims):
     # PDF contains course content, not attachments. Original source exports use ZIP.
     selection = payload.model_copy(update={"include_sources": False})
-    archive, _ = transfer.prepare_bundle(db, user, selection, claims=claims, record_export=False)
+    archive, _ = transfer.prepare_bundle(
+        db, user, selection, claims=claims, record_export=False, pdf_only=True
+    )
     try:
         with ZipFile(archive) as bundle:
             if bundle.getinfo("course.json").file_size > 8 * 1024 * 1024:
@@ -42,7 +45,7 @@ def bundle_content(db, user, payload, claims):
 
 
 def export_pdf(db, user, payload, claims, *, plan=False):
-    org_id = transfer.owner_scope(user)
+    org_id = transfer.pdf_scope(user)
     if not PDF_SLOTS.acquire(blocking=False):
         raise HTTPException(
             503,
@@ -64,7 +67,15 @@ def export_pdf(db, user, payload, claims, *, plan=False):
             if len(supplied) != len(payload.diagrams):
                 raise PDFRenderError("Схема указана повторно.")
             result = build_pdf(content, images, metadata, supplied)
-        user = transfer.check_owner_session(db, user.id, org_id, claims)
+        user = transfer.check_owner_session(db, user.id, org_id, claims, pdf_only=True)
+        if user.organization_role != "owner" and payload.include_answer_keys:
+            raise HTTPException(403, "Права на передачу закрытых ключей изменились")
+        if (
+            not transfer.pdf_version_query(db, user)
+            .filter(CourseVersion.id == payload.course_version_id)
+            .first()
+        ):
+            raise HTTPException(404, "Опубликованная версия больше недоступна")
         audit(
             db,
             user,

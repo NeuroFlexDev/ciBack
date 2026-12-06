@@ -1,3 +1,5 @@
+from typing import Literal
+
 from fastapi import APIRouter, Depends, Query, Request
 from fastapi.responses import Response, StreamingResponse
 from fastapi.routing import APIRoute
@@ -44,10 +46,11 @@ def list_versions(
     offset: int = Query(0, ge=0),
     limit: int = Query(20, ge=1, le=100),
     course_id: int | None = Query(None, gt=0),
+    format: Literal["zip", "pdf"] = "zip",
     db: Session = Depends(get_db),
     user=Depends(get_current_user),
 ):
-    return transfer.catalogue(db, user, offset, limit, course_id)
+    return transfer.catalogue(db, user, offset, limit, course_id, pdf_only=format == "pdf")
 
 
 class PDFDiagram(BaseModel):

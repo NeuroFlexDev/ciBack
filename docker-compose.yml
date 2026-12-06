@@ -77,7 +77,7 @@ services:
       AI_MODEL_REASONING: ${AI_MODEL_REASONING:-openai/gpt-5.4-mini}
       AI_MODEL_WRITER: ${AI_MODEL_WRITER:-openai/gpt-5.4-mini}
       AI_MODEL_CRITIC: ${AI_MODEL_CRITIC:-anthropic/claude-sonnet-4.6}
-      AI_MODEL_FALLBACK: ${AI_MODEL_FALLBACK:-google/gemini-2.5-flash}
+      AI_MODEL_FALLBACK: ${AI_MODEL_FALLBACK:-anthropic/claude-sonnet-4.6}
       AI_MODEL_EMBEDDING: ${AI_MODEL_EMBEDDING:-text-embedding-3-small}
       AI_REQUEST_TIMEOUT_SECONDS: ${AI_REQUEST_TIMEOUT_SECONDS:-90}
       AI_MAX_ATTEMPTS: ${AI_MAX_ATTEMPTS:-3}
@@ -145,7 +145,7 @@ services:
       AI_MODEL_REASONING: ${AI_MODEL_REASONING:-openai/gpt-5.4-mini}
       AI_MODEL_WRITER: ${AI_MODEL_WRITER:-openai/gpt-5.4-mini}
       AI_MODEL_CRITIC: ${AI_MODEL_CRITIC:-anthropic/claude-sonnet-4.6}
-      AI_MODEL_FALLBACK: ${AI_MODEL_FALLBACK:-google/gemini-2.5-flash}
+      AI_MODEL_FALLBACK: ${AI_MODEL_FALLBACK:-anthropic/claude-sonnet-4.6}
       AI_MODEL_EMBEDDING: ${AI_MODEL_EMBEDDING:-text-embedding-3-small}
       AI_REQUEST_TIMEOUT_SECONDS: ${AI_REQUEST_TIMEOUT_SECONDS:-90}
       AI_MAX_ATTEMPTS: ${AI_MAX_ATTEMPTS:-3}

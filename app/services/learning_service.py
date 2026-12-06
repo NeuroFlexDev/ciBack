@@ -542,6 +542,25 @@ def public_snapshot(db, assignment):
         }
         item.clear()
         item.update(safe)
+        if getattr(assignment, "id", None) is not None and item.get("answers"):
+            # Stable per assignment/question on every client, including offline
+            # drafts keyed by answer text. Never reveal the author's option order
+            # through a public/predictable seed or mutate the published snapshot.
+            import hmac
+
+            from app.core.config import settings
+
+            prefix = f"answer-order-v1:{assignment.id}:{assignment.course_version_id}:{item['id']}:"
+            secret = settings.JWT_SECRET.get_secret_value().encode()
+            item["answers"] = [
+                answer
+                for index, answer in sorted(
+                    enumerate(item["answers"]),
+                    key=lambda pair: hmac.digest(
+                        secret, (prefix + str(pair[0])).encode(), "sha256"
+                    ),
+                )
+            ]
         if item["question_type"] == "open" and not unlocked:
             item["locked_reason"] = (
                 "Сначала пройдите тестовые вопросы. Ваш черновик практики сохранится."
