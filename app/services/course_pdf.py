@@ -1,4 +1,4 @@
-"""PDF export shares ZIP ownership, snapshot, consent and immutable-asset checks."""
+"""PDF export with scoped author access, immutable snapshots and consent checks."""
 
 import json
 from hashlib import sha256
@@ -9,6 +9,7 @@ from fastapi import HTTPException
 
 from app.models.course_version import CourseVersion
 from app.services import course_transfer as transfer
+from app.services import learning_service as learning
 from app.services.organization_access import audit
 from app.services.pdf_assets import PDFRenderError, render_inventory
 from app.services.pdf_document import build_pdf
@@ -29,6 +30,16 @@ def bundle_content(db, user, payload, claims):
                 raise PDFRenderError("Содержание курса превышает лимит PDF.")
             content = json.loads(bundle.read("course.json"))
             metadata = json.loads(bundle.read("manifest.json"))
+            if not metadata.get("includes_answer_keys"):
+                # Printable learner copies must not reveal the author's often
+                # correct-first option order. Preserve ZIP/private export order.
+                for index, item in enumerate(learning.assessments(content)):
+                    if item.get("answers"):
+                        item_key = item.get("id") or f"item:{index}"
+                        item["answers"] = learning.ordered_answer_options(
+                            item["answers"],
+                            f"pdf-answer-order-v1:{metadata['course_version_id']}:{item_key}",
+                        )
             images = {}
             total = 0
             for item in metadata["files"]:

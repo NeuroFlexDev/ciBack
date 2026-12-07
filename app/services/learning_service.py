@@ -507,6 +507,22 @@ def assessment_for(db, assignment, key):
     raise HTTPException(404, "Задание не найдено в назначенной версии")
 
 
+def ordered_answer_options(answers, context):
+    """Stable private ordering without changing answer values or the source list."""
+    import hmac
+
+    from app.core.config import settings
+
+    secret = settings.JWT_SECRET.get_secret_value().encode()
+    return [
+        answer
+        for _, answer in sorted(
+            enumerate(answers),
+            key=lambda pair: hmac.digest(secret, f"{context}:{pair[0]}".encode(), "sha256"),
+        )
+    ]
+
+
 def public_snapshot(db, assignment):
     from app.services.public_assessment_text import public_assessment_text
 
@@ -546,21 +562,10 @@ def public_snapshot(db, assignment):
             # Stable per assignment/question on every client, including offline
             # drafts keyed by answer text. Never reveal the author's option order
             # through a public/predictable seed or mutate the published snapshot.
-            import hmac
-
-            from app.core.config import settings
-
-            prefix = f"answer-order-v1:{assignment.id}:{assignment.course_version_id}:{item['id']}:"
-            secret = settings.JWT_SECRET.get_secret_value().encode()
-            item["answers"] = [
-                answer
-                for index, answer in sorted(
-                    enumerate(item["answers"]),
-                    key=lambda pair: hmac.digest(
-                        secret, (prefix + str(pair[0])).encode(), "sha256"
-                    ),
-                )
-            ]
+            item["answers"] = ordered_answer_options(
+                item["answers"],
+                f"answer-order-v1:{assignment.id}:{assignment.course_version_id}:{item['id']}",
+            )
         if item["question_type"] == "open" and not unlocked:
             item["locked_reason"] = (
                 "Сначала пройдите тестовые вопросы. Ваш черновик практики сохранится."
